@@ -1,40 +1,32 @@
 # MARKETVERSE
 
-A local-first, virtual-money stock-market simulation for Android, built with Flutter and Dart.
+A local-first Flutter stock-market simulation game using virtual USD. The game launches directly into its playable Stock Market dashboard.
 
-## Repository status
+## Included gameplay
 
-This repository starts with the standalone Dart market simulation engine. The engine is deliberately separated from Flutter UI so it can be tested as a Dart package and embedded in the Android application.
+- Direct game dashboard entry with a persistent checking balance, savings balance, portfolio value, net worth and unrealized profit/loss.
+- Checking and savings accounts with working deposit and withdrawal transfers.
+- Virtual borrowing and repayment with loan principal and accrued-interest tracking.
+- Twenty fictional companies across technology, finance, healthcare, energy, consumer, industrial and other sectors.
+- Continuously simulated share prices with company-specific volatility and market-wide movement.
+- Buy and sell trades, transaction fees, holdings, portfolio valuation and unrealized P&L.
+- Bull, sideways, bear, crash and recovery market regimes.
+- Generated company and market news plus a simulated events calendar.
+- Local save and restore of prices, game clock, accounts, ledger, holdings, trades, news and scheduled events.
 
-## Current engine capabilities
+## Run with Flutter / FlutLab
 
-- Multiple companies configured through data rather than symbol-specific code.
-- Shared market regimes: bull, sideways, bear, crash, and recovery.
-- Company-specific volatility, beta, growth, profitability, and debt-risk parameters.
-- Seedable randomness for repeatable simulation runs.
-- Tick-based price history and serializable simulation state.
-- No real-money trading, brokerage connectivity, or live-market execution.
+1. Open the repository or upload its ZIP to FlutLab.
+2. Allow Flutter dependencies to resolve.
+3. Run `lib/main.dart`.
 
-## Requirements
+This is a local single-player simulation. It does not connect to real exchanges or move real money.
 
-- Dart SDK 3.3 or newer
-- Flutter SDK only when integrating the engine into the Android app
-
-## Run
-
-```bash
-dart pub get
-dart run example/market_demo.dart
-```
-
-## Validate
+## Development checks
 
 ```bash
-dart format --output=none --set-exit-if-changed .
-dart analyze
-dart test
+flutter pub get
+dart format lib test
+flutter analyze
+flutter test
 ```
-
-## Model limitations
-
-This is a synthetic market model for gameplay and experimentation. It is not a forecasting system and does not reproduce every mechanism of a real exchange. The current milestone generates prices using market regimes and company characteristics; a limit-order-book matching engine, richer fundamentals, event/news system, and persistence integration are subsequent milestones.
