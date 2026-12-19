@@ -1,570 +1,387 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-/// MARKETVERSE continuous, deterministic, local stock-market simulator.
-///
-/// This is a synthetic game simulation, not a forecast and not a live exchange.
-/// It has no network, backend, brokerage, or real-money functionality.
 enum MarketRegime { bull, sideways, bear, crash, recovery }
 
 class CompanyConfig {
   const CompanyConfig({
-    required this.symbol,
-    required this.name,
-    required this.sector,
-    this.initialPrice = 100.0,
-    this.beta = 1.0,
-    this.annualVolatility = 0.30,
-    this.earningsGrowth = 0.08,
-    this.profitability = 0.12,
-    this.debtRisk = 0.20,
-    this.dividendYield = 0.0,
+    required this.symbol, required this.name, required this.sector,
+    this.initialPrice = 100, this.beta = 1, this.annualVolatility = .30,
+    this.earningsGrowth = .08, this.profitability = .12, this.debtRisk = .20,
+    this.dividendYield = 0,
   });
-
-  final String symbol;
-  final String name;
-  final String sector;
-  final double initialPrice;
-  final double beta;
-  final double annualVolatility;
-  final double earningsGrowth;
-  final double profitability;
-  final double debtRisk;
-  final double dividendYield;
-
+  final String symbol, name, sector;
+  final double initialPrice, beta, annualVolatility, earningsGrowth,
+      profitability, debtRisk, dividendYield;
+  Map<String, dynamic> toJson() => {
+    'symbol': symbol, 'name': name, 'sector': sector,
+    'initialPrice': initialPrice, 'beta': beta,
+    'annualVolatility': annualVolatility, 'earningsGrowth': earningsGrowth,
+    'profitability': profitability, 'debtRisk': debtRisk,
+    'dividendYield': dividendYield,
+  };
+  factory CompanyConfig.fromJson(Map<String, dynamic> j) => CompanyConfig(
+    symbol: j['symbol'], name: j['name'], sector: j['sector'],
+    initialPrice: (j['initialPrice'] as num).toDouble(),
+    beta: (j['beta'] as num).toDouble(),
+    annualVolatility: (j['annualVolatility'] as num).toDouble(),
+    earningsGrowth: (j['earningsGrowth'] as num).toDouble(),
+    profitability: (j['profitability'] as num).toDouble(),
+    debtRisk: (j['debtRisk'] as num).toDouble(),
+    dividendYield: (j['dividendYield'] as num).toDouble(),
+  );
   void validate() {
-    if (symbol.trim().isEmpty) throw ArgumentError('symbol cannot be empty.');
-    if (name.trim().isEmpty) throw ArgumentError('name cannot be empty.');
-    if (sector.trim().isEmpty) throw ArgumentError('sector cannot be empty.');
-    if (!initialPrice.isFinite || initialPrice <= 0) {
-      throw ArgumentError('initialPrice must be finite and greater than zero.');
-    }
-    if (!beta.isFinite || beta < 0 || beta > 5) {
-      throw ArgumentError('beta must be between 0 and 5.');
-    }
-    if (!annualVolatility.isFinite ||
-        annualVolatility < 0 ||
-        annualVolatility > 3) {
-      throw ArgumentError('annualVolatility must be between 0 and 3.');
-    }
-    if (!earningsGrowth.isFinite ||
-        earningsGrowth < -1 ||
-        earningsGrowth > 2) {
-      throw ArgumentError('earningsGrowth must be between -1 and 2.');
-    }
-    if (!profitability.isFinite ||
-        profitability < -1 ||
-        profitability > 1) {
-      throw ArgumentError('profitability must be between -1 and 1.');
-    }
-    if (!debtRisk.isFinite || debtRisk < 0 || debtRisk > 1) {
-      throw ArgumentError('debtRisk must be between 0 and 1.');
-    }
-    if (!dividendYield.isFinite ||
-        dividendYield < 0 ||
-        dividendYield > 1) {
-      throw ArgumentError('dividendYield must be between 0 and 1.');
+    if (symbol.trim().isEmpty || name.trim().isEmpty || sector.trim().isEmpty ||
+        !initialPrice.isFinite || initialPrice <= 0 ||
+        beta < 0 || beta > 5 || annualVolatility < 0 || annualVolatility > 3 ||
+        debtRisk < 0 || debtRisk > 1) {
+      throw ArgumentError('Invalid company configuration: $symbol');
     }
   }
-
-  Map<String, dynamic> toJson() => {
-        'symbol': symbol,
-        'name': name,
-        'sector': sector,
-        'initialPrice': initialPrice,
-        'beta': beta,
-        'annualVolatility': annualVolatility,
-        'earningsGrowth': earningsGrowth,
-        'profitability': profitability,
-        'debtRisk': debtRisk,
-        'dividendYield': dividendYield,
-      };
-
-  factory CompanyConfig.fromJson(Map<String, dynamic> json) =>
-      CompanyConfig(
-        symbol: json['symbol'] as String,
-        name: json['name'] as String,
-        sector: json['sector'] as String,
-        initialPrice: (json['initialPrice'] as num).toDouble(),
-        beta: (json['beta'] as num).toDouble(),
-        annualVolatility: (json['annualVolatility'] as num).toDouble(),
-        earningsGrowth: (json['earningsGrowth'] as num).toDouble(),
-        profitability: (json['profitability'] as num).toDouble(),
-        debtRisk: (json['debtRisk'] as num).toDouble(),
-        dividendYield: (json['dividendYield'] as num).toDouble(),
-      );
 }
 
 class PricePoint {
   const PricePoint(this.tick, this.price);
-
   final int tick;
   final double price;
-
   Map<String, dynamic> toJson() => {'tick': tick, 'price': price};
-
-  factory PricePoint.fromJson(Map<String, dynamic> json) =>
-      PricePoint(json['tick'] as int, (json['price'] as num).toDouble());
+  factory PricePoint.fromJson(Map<String, dynamic> j) =>
+      PricePoint(j['tick'], (j['price'] as num).toDouble());
 }
 
-class CompanySnapshot {
-  const CompanySnapshot({
-    required this.symbol,
-    required this.name,
-    required this.sector,
-    required this.price,
-    required this.fairValue,
-    required this.changePercent,
-    required this.history,
+class StockQuote {
+  const StockQuote({
+    required this.symbol, required this.name, required this.sector,
+    required this.price, required this.previousPrice, required this.history,
+    required this.dividendYield,
   });
-
-  final String symbol;
-  final String name;
-  final String sector;
-  final double price;
-  final double fairValue;
-  final double changePercent;
+  final String symbol, name, sector;
+  final double price, previousPrice, dividendYield;
   final List<PricePoint> history;
+  double get changePercent =>
+      previousPrice == 0 ? 0 : (price / previousPrice - 1) * 100;
 }
 
-class _CompanyState {
-  _CompanyState.create(this.config)
-      : price = config.initialPrice,
-        fairValue = config.initialPrice,
-        earningsGrowth = config.earningsGrowth,
-        profitability = config.profitability,
-        debtRisk = config.debtRisk,
-        lastPrice = config.initialPrice {
+class NewsEvent {
+  const NewsEvent({
+    required this.id, required this.headline, required this.body,
+    required this.category, required this.impact, required this.createdAtTick,
+    this.symbol, this.sector,
+  });
+  final String id, headline, body, category;
+  final double impact;
+  final int createdAtTick;
+  final String? symbol, sector;
+  Map<String, dynamic> toJson() => {
+    'id': id, 'headline': headline, 'body': body, 'category': category,
+    'impact': impact, 'createdAtTick': createdAtTick,
+    'symbol': symbol, 'sector': sector,
+  };
+  factory NewsEvent.fromJson(Map<String, dynamic> j) => NewsEvent(
+    id: j['id'], headline: j['headline'], body: j['body'],
+    category: j['category'], impact: (j['impact'] as num).toDouble(),
+    createdAtTick: j['createdAtTick'], symbol: j['symbol'], sector: j['sector'],
+  );
+}
+
+class CalendarEvent {
+  const CalendarEvent({
+    required this.id, required this.title, required this.description,
+    required this.dueTick, required this.kind, this.symbol,
+  });
+  final String id, title, description, kind;
+  final int dueTick;
+  final String? symbol;
+  Map<String, dynamic> toJson() => {
+    'id': id, 'title': title, 'description': description,
+    'dueTick': dueTick, 'kind': kind, 'symbol': symbol,
+  };
+  factory CalendarEvent.fromJson(Map<String, dynamic> j) => CalendarEvent(
+    id: j['id'], title: j['title'], description: j['description'],
+    dueTick: j['dueTick'], kind: j['kind'], symbol: j['symbol'],
+  );
+}
+
+class _Stock {
+  _Stock(this.config)
+      : price = config.initialPrice, fairValue = config.initialPrice,
+        previousPrice = config.initialPrice, growth = config.earningsGrowth,
+        profit = config.profitability, debt = config.debtRisk {
     history.add(PricePoint(0, price));
   }
-
   final CompanyConfig config;
-  double price;
-  double fairValue;
-  double momentum = 0;
-  double earningsGrowth;
-  double profitability;
-  double debtRisk;
-  double lastPrice;
+  double price, fairValue, previousPrice, growth, profit, debt, momentum = 0;
   final List<PricePoint> history = [];
-
   Map<String, dynamic> toJson() => {
-        'config': config.toJson(),
-        'price': price,
-        'fairValue': fairValue,
-        'momentum': momentum,
-        'earningsGrowth': earningsGrowth,
-        'profitability': profitability,
-        'debtRisk': debtRisk,
-        'lastPrice': lastPrice,
-        'history': history.map((point) => point.toJson()).toList(),
-      };
-
-  factory _CompanyState.fromJson(Map<String, dynamic> json) {
-    final state = _CompanyState.create(
-      CompanyConfig.fromJson(json['config'] as Map<String, dynamic>),
-    );
-    state
-      ..price = (json['price'] as num).toDouble()
-      ..fairValue = (json['fairValue'] as num).toDouble()
-      ..momentum = (json['momentum'] as num).toDouble()
-      ..earningsGrowth = (json['earningsGrowth'] as num).toDouble()
-      ..profitability = (json['profitability'] as num).toDouble()
-      ..debtRisk = (json['debtRisk'] as num).toDouble()
-      ..lastPrice = (json['lastPrice'] as num).toDouble();
-    state.history
+    'config': config.toJson(), 'price': price, 'fairValue': fairValue,
+    'previousPrice': previousPrice, 'growth': growth, 'profit': profit,
+    'debt': debt, 'momentum': momentum,
+    'history': history.map((e) => e.toJson()).toList(),
+  };
+  factory _Stock.fromJson(Map<String, dynamic> j) {
+    final s = _Stock(CompanyConfig.fromJson(j['config']));
+    s
+      ..price = (j['price'] as num).toDouble()
+      ..fairValue = (j['fairValue'] as num).toDouble()
+      ..previousPrice = (j['previousPrice'] as num).toDouble()
+      ..growth = (j['growth'] as num).toDouble()
+      ..profit = (j['profit'] as num).toDouble()
+      ..debt = (j['debt'] as num).toDouble()
+      ..momentum = (j['momentum'] as num).toDouble();
+    s.history
       ..clear()
-      ..addAll((json['history'] as List).map(
-        (item) => PricePoint.fromJson(item as Map<String, dynamic>),
-      ));
-    return state;
+      ..addAll((j['history'] as List).map((e) => PricePoint.fromJson(e)));
+    return s;
   }
 }
 
-/// Small serializable pseudo-random stream. Keeping its state in the save file
-/// makes future simulation steps reproducible after restoring a save.
-class _RandomStream {
-  _RandomStream(int seed) : _state = seed.abs() % 2147483646 + 1;
-
-  int _state;
-
-  double nextDouble() {
-    _state = (_state * 48271) % 2147483647;
-    return _state / 2147483647.0;
+class _Rng {
+  _Rng(int seed) : state = seed.abs() % 2147483646 + 1;
+  int state;
+  double next() {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
   }
-
   double normal() {
-    final u1 = math.max(1e-12, nextDouble());
-    final u2 = nextDouble();
-    return math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2);
-  }
-
-  Map<String, dynamic> toJson() => {'state': _state};
-
-  factory _RandomStream.fromJson(Map<String, dynamic> json) {
-    final random = _RandomStream(1);
-    random._state = json['state'] as int;
-    return random;
+    final u = math.max(next(), 1e-12);
+    return math.sqrt(-2 * math.log(u)) * math.cos(2 * math.pi * next());
   }
 }
 
+/// Pure Dart reusable market world. One tick represents one game minute.
 class MarketSimulation {
   MarketSimulation({
     required List<CompanyConfig> companies,
-    int seed = 20261215,
-    this.historyLimit = 1500,
-    this.fundamentalUpdateEvery = 60,
-    this.crashChancePerTick = 0.000025,
-  })  : _random = _RandomStream(seed),
-        _sectorMomentum = {},
-        tickNumber = 0,
-        regime = MarketRegime.sideways,
-        _regimeTicksRemaining = 0,
-        interestRate = 0.045,
-        inflation = 0.035,
-        _marketMomentum = 0,
-        _companies = {} {
-    if (companies.isEmpty) {
-      throw ArgumentError('Add at least one company to the simulation.');
-    }
-    if (historyLimit < 2) {
-      throw ArgumentError('historyLimit must be at least 2.');
-    }
-    if (fundamentalUpdateEvery < 0) {
-      throw ArgumentError('fundamentalUpdateEvery cannot be negative.');
-    }
-    if (!crashChancePerTick.isFinite ||
-        crashChancePerTick < 0 ||
-        crashChancePerTick > 1) {
-      throw ArgumentError('crashChancePerTick must be between 0 and 1.');
-    }
-    for (final config in companies) {
-      config.validate();
-      if (_companies.containsKey(config.symbol)) {
-        throw ArgumentError('Duplicate company symbol: ${config.symbol}.');
+    int seed = 20261219,
+    this.historyLimit = 1440,
+    this.crashChancePerTick = .00001,
+  }) : _rng = _Rng(seed), _stocks = {}, tickNumber = 0,
+       regime = MarketRegime.sideways, _regimeRemaining = 0,
+       interestRate = .045, inflation = .03, news = [], calendar = [] {
+    for (final c in companies) {
+      c.validate();
+      if (_stocks.containsKey(c.symbol)) {
+        throw ArgumentError('Duplicate symbol: ${c.symbol}');
       }
-      _companies[config.symbol] = _CompanyState.create(config);
-      _sectorMomentum.putIfAbsent(config.sector, () => 0.0);
+      _stocks[c.symbol] = _Stock(c);
     }
+    if (_stocks.isEmpty) throw ArgumentError('At least one company is required.');
   }
 
   MarketSimulation._restore({
-    required Map<String, _CompanyState> companies,
-    required _RandomStream random,
-    required this.historyLimit,
-    required this.fundamentalUpdateEvery,
-    required this.crashChancePerTick,
-    required this.tickNumber,
-    required this.regime,
-    required int regimeTicksRemaining,
-    required this.interestRate,
-    required this.inflation,
-    required double marketMomentum,
-    required Map<String, double> sectorMomentum,
-  })  : _companies = companies,
-        _random = random,
-        _regimeTicksRemaining = regimeTicksRemaining,
-        _marketMomentum = marketMomentum,
-        _sectorMomentum = sectorMomentum;
+    required this._stocks, required this._rng, required this.tickNumber,
+    required this.regime, required this._regimeRemaining,
+    required this.interestRate, required this.inflation,
+    required this.news, required this.calendar,
+    required this.historyLimit, required this.crashChancePerTick,
+  });
 
-  final Map<String, _CompanyState> _companies;
-  final _RandomStream _random;
+  final Map<String, _Stock> _stocks;
+  final _Rng _rng;
   final int historyLimit;
-  final int fundamentalUpdateEvery;
   final double crashChancePerTick;
-  final Map<String, double> _sectorMomentum;
   int tickNumber;
   MarketRegime regime;
-  int _regimeTicksRemaining;
-  double interestRate;
-  double inflation;
-  double _marketMomentum;
+  int _regimeRemaining;
+  double interestRate, inflation;
+  final List<NewsEvent> news;
+  final List<CalendarEvent> calendar;
 
-  List<String> get symbols => List.unmodifiable(_companies.keys);
-
-  CompanySnapshot? company(String symbol) {
-    final state = _companies[symbol];
-    if (state == null) return null;
-    final change = state.lastPrice == 0
-        ? 0.0
-        : (state.price / state.lastPrice - 1) * 100;
-    return CompanySnapshot(
-      symbol: state.config.symbol,
-      name: state.config.name,
-      sector: state.config.sector,
-      price: state.price,
-      fairValue: state.fairValue,
-      changePercent: change,
-      history: List.unmodifiable(state.history),
-    );
+  List<String> get symbols => List.unmodifiable(_stocks.keys);
+  List<StockQuote> get quotes => _stocks.values.map(_quote).toList();
+  StockQuote? quote(String symbol) {
+    final s = _stocks[symbol];
+    return s == null ? null : _quote(s);
   }
+  StockQuote _quote(_Stock s) => StockQuote(
+    symbol: s.config.symbol, name: s.config.name, sector: s.config.sector,
+    price: s.price, previousPrice: s.previousPrice,
+    history: List.unmodifiable(s.history),
+    dividendYield: s.config.dividendYield,
+  );
 
-  List<CompanySnapshot> get allCompanies =>
-      symbols.map((symbol) => company(symbol)!).toList(growable: false);
-
-  /// Advances the shared market world by one simulation tick.
   void step() {
     tickNumber++;
-    _updateRegime();
-    _updateMacroEconomy();
-    _updateSectorMomentum();
-
-    if (fundamentalUpdateEvery > 0 &&
-        tickNumber % fundamentalUpdateEvery == 0) {
-      _updateFundamentals();
+    _advanceRegime();
+    interestRate = _clamp(interestRate + (.045 - interestRate) * .001 +
+        _rng.normal() * .00008, 0, .18);
+    inflation = _clamp(inflation + (.03 - inflation) * .001 +
+        _rng.normal() * .00004, -.01, .20);
+    _processCalendar();
+    final drift = switch (regime) {
+      MarketRegime.bull => .00022,
+      MarketRegime.sideways => 0.0,
+      MarketRegime.bear => -.00028,
+      MarketRegime.crash => -.0015,
+      MarketRegime.recovery => .00045,
+    };
+    final marketShock = drift + _rng.normal() *
+        (regime == MarketRegime.crash ? .009 : .003);
+    for (final s in _stocks.values) {
+      s.previousPrice = s.price;
+      final valuation = _clamp(math.log(s.fairValue / s.price) * .003,
+          -.01, .01);
+      final companyDrift = (s.growth - .06) * .00025 +
+          (s.profit - .10) * .00015 -
+          s.debt * math.max(0, interestRate - .03) * .002;
+      final noise = _rng.normal() * s.config.annualVolatility /
+          math.sqrt(252 * 390);
+      final ret = _clamp(s.config.beta * marketShock + companyDrift +
+          valuation + s.momentum * .05 + noise, -.22, .15);
+      s.price = math.max(.01, s.price * math.exp(ret)).toDouble();
+      s.momentum = _clamp(s.momentum * .8 + ret * .2, -.08, .08);
+      s.history.add(PricePoint(tickNumber, s.price));
+      if (s.history.length > historyLimit) {
+        s.history.removeRange(0, s.history.length - historyLimit);
+      }
     }
-
-    final marketReturn = _marketReturn();
-    for (final state in _companies.values) {
-      state.lastPrice = state.price;
-      final config = state.config;
-      final sectorReturn = _sectorMomentum[config.sector] ?? 0;
-      final growthAlpha = (state.earningsGrowth - 0.06) * 0.0015;
-      final qualityAlpha = (state.profitability - 0.10) * 0.001;
-      final debtPenalty =
-          state.debtRisk * math.max(0, interestRate - 0.03) * 0.012;
-      final valuationPull = _clamp(
-        math.log(state.fairValue / state.price) * 0.004,
-        -0.012,
-        0.012,
-      );
-      final noise =
-          _random.normal() * config.annualVolatility / math.sqrt(252 * 6.5 * 60);
-      final momentumEffect = state.momentum * 0.08;
-      final rateSensitivity = -math.max(0, config.beta - 0.5) *
-          math.max(0, interestRate - 0.04) *
-          0.001;
-
-      var logReturn = config.beta * marketReturn +
-          sectorReturn +
-          growthAlpha +
-          qualityAlpha -
-          debtPenalty +
-          valuationPull +
-          momentumEffect +
-          rateSensitivity +
-          noise;
-      logReturn = _clamp(logReturn, -0.25, 0.18);
-      state.price = math.max(0.01, state.price * math.exp(logReturn)).toDouble();
-      state.momentum =
-          _clamp(0.75 * state.momentum + 0.25 * logReturn, -0.08, 0.08);
-      _record(state);
-    }
+    if (tickNumber % 240 == 0) _updateFundamentals();
+    _maybeGenerateNews();
   }
 
-  void _updateRegime() {
-    if (_regimeTicksRemaining > 0) {
-      _regimeTicksRemaining--;
-      if (_regimeTicksRemaining == 0) {
-        if (regime == MarketRegime.crash) {
-          regime = MarketRegime.recovery;
-          _regimeTicksRemaining = 80 + (_random.nextDouble() * 160).round();
-        } else if (regime == MarketRegime.recovery) {
-          regime = _random.nextDouble() < 0.65
-              ? MarketRegime.bull
-              : MarketRegime.sideways;
-          _regimeTicksRemaining = 150 + (_random.nextDouble() * 350).round();
-        } else {
-          regime = MarketRegime.sideways;
-        }
+  void _advanceRegime() {
+    if (_regimeRemaining > 0) {
+      _regimeRemaining--;
+      if (_regimeRemaining == 0) {
+        regime = regime == MarketRegime.crash
+            ? MarketRegime.recovery
+            : regime == MarketRegime.recovery
+                ? MarketRegime.bull : MarketRegime.sideways;
+        _regimeRemaining = regime == MarketRegime.recovery ? 180 : 0;
       }
       return;
     }
-
-    if (regime != MarketRegime.crash &&
-        regime != MarketRegime.recovery &&
-        _random.nextDouble() < crashChancePerTick) {
-      _beginCrash();
-      return;
-    }
-
-    if (regime == MarketRegime.sideways) {
-      final chance = _random.nextDouble();
-      if (chance < 0.0015) {
-        regime = MarketRegime.bull;
-        _regimeTicksRemaining = 250 + (_random.nextDouble() * 500).round();
-      } else if (chance < 0.003) {
-        regime = MarketRegime.bear;
-        _regimeTicksRemaining = 120 + (_random.nextDouble() * 350).round();
-      }
-    } else if (regime == MarketRegime.bull && _random.nextDouble() < 0.001) {
+    if (regime != MarketRegime.crash && _rng.next() < crashChancePerTick) {
+      triggerCrash();
+    } else if (regime == MarketRegime.sideways && _rng.next() < .001) {
+      regime = _rng.next() < .55 ? MarketRegime.bull : MarketRegime.bear;
+      _regimeRemaining = 180 + (_rng.next() * 360).round();
+    } else if ((regime == MarketRegime.bull || regime == MarketRegime.bear) &&
+        _rng.next() < .0015) {
       regime = MarketRegime.sideways;
-      _regimeTicksRemaining = 100;
-    } else if (regime == MarketRegime.bear && _random.nextDouble() < 0.002) {
-      regime = MarketRegime.sideways;
-      _regimeTicksRemaining = 100;
     }
   }
 
-  /// Forces a market-wide crash; useful for game events, testing and scenarios.
-  void triggerCrash({double severity = 0.25}) {
-    if (!severity.isFinite || severity < 0.08 || severity > 0.60) {
-      throw ArgumentError('severity must be between 0.08 and 0.60.');
+  void triggerCrash({double severity = .25}) {
+    if (severity < .08 || severity > .60) {
+      throw ArgumentError('Crash severity must be between 0.08 and 0.60.');
     }
-    _beginCrash(severity: severity);
-  }
-
-  void _beginCrash({double? severity}) {
     regime = MarketRegime.crash;
-    _regimeTicksRemaining = 12 + (_random.nextDouble() * 35).round();
-    final shock = severity ?? (0.12 + _random.nextDouble() * 0.25);
-    for (final state in _companies.values) {
-      final stockDrop =
-          _clamp(shock * (0.65 + state.config.beta * 0.35), 0.08, 0.48);
-      state.lastPrice = state.price;
-      state.price = math.max(0.01, state.price * (1 - stockDrop)).toDouble();
-      state.momentum = math.min(state.momentum, -0.025).toDouble();
-      _record(state);
+    _regimeRemaining = 35 + (_rng.next() * 85).round();
+    for (final s in _stocks.values) {
+      s.previousPrice = s.price;
+      final drop = _clamp(severity * (.65 + s.config.beta * .35), .08, .48);
+      s.price = math.max(.01, s.price * (1 - drop)).toDouble();
+      s.momentum = -.04;
+      s.history.add(PricePoint(tickNumber, s.price));
     }
-  }
-
-  void _updateMacroEconomy() {
-    interestRate = _clamp(
-      interestRate +
-          (0.045 - interestRate) * 0.002 +
-          _random.normal() * 0.00015,
-      0.0,
-      0.18,
-    );
-    inflation = _clamp(
-      inflation +
-          (0.035 - inflation) * 0.0015 +
-          _random.normal() * 0.00008,
-      -0.01,
-      0.20,
-    );
-  }
-
-  void _updateSectorMomentum() {
-    for (final sector in _sectorMomentum.keys.toList()) {
-      _sectorMomentum[sector] = _clamp(
-        (_sectorMomentum[sector] ?? 0) * 0.92 + _random.normal() * 0.0008,
-        -0.012,
-        0.012,
-      );
-    }
+    publishNews(NewsEvent(
+      id: 'crash-$tickNumber', headline: 'MARKET ALERT: Broad market crash',
+      body: 'Risk aversion spikes and liquidity falls across sectors.',
+      category: 'Market Crisis', impact: -severity, createdAtTick: tickNumber,
+    ));
   }
 
   void _updateFundamentals() {
-    for (final state in _companies.values) {
-      state.earningsGrowth = _clamp(
-        state.earningsGrowth * 0.985 +
-            0.08 * 0.015 +
-            _random.normal() * 0.008,
-        -0.60,
-        0.80,
-      );
-      state.profitability = _clamp(
-        state.profitability * 0.98 +
-            0.10 * 0.02 +
-            _random.normal() * 0.004,
-        -0.30,
-        0.45,
-      );
-      state.debtRisk = _clamp(
-        state.debtRisk * 0.995 +
-            0.20 * 0.005 +
-            _random.normal() * 0.003,
-        0.0,
-        1.0,
-      );
-      final valuationChange = (state.earningsGrowth - 0.08) * 0.002 +
-          (state.profitability - 0.10) * 0.001 -
-          (state.debtRisk - 0.20) * 0.001;
-      state.fairValue = math.max(
-        0.01,
-        state.fairValue * _clamp(1 + valuationChange, 0.99, 1.01),
-      ).toDouble();
+    for (final s in _stocks.values) {
+      s.growth = _clamp(s.growth * .99 + .08 * .01 +
+          _rng.normal() * .004, -.6, .8);
+      s.profit = _clamp(s.profit * .99 + .1 * .01 +
+          _rng.normal() * .002, -.3, .45);
+      s.debt = _clamp(s.debt * .995 + .2 * .005 +
+          _rng.normal() * .001, 0, 1);
+      s.fairValue = math.max(.01, s.fairValue *
+          _clamp(1 + (s.growth - .08) * .001, .99, 1.01)).toDouble();
     }
   }
 
-  double _marketReturn() {
-    switch (regime) {
-      case MarketRegime.bull:
-        return 0.00035 + _random.normal() * 0.0030;
-      case MarketRegime.sideways:
-        return _random.normal() * 0.0025;
-      case MarketRegime.bear:
-        return -0.00045 + _random.normal() * 0.0040;
-      case MarketRegime.crash:
-        return -0.0020 + _random.normal() * 0.0080;
-      case MarketRegime.recovery:
-        return 0.00065 + _random.normal() * 0.0040;
+  void _maybeGenerateNews() {
+    if (_rng.next() > .0012) return;
+    final stock = _stocks.values.elementAt(
+        (_rng.next() * _stocks.length).floor());
+    final good = _rng.next() > .48;
+    final impact = good ? .025 + _rng.next() * .05 : -.025 - _rng.next() * .05;
+    publishNews(NewsEvent(
+      id: 'news-$tickNumber-${stock.config.symbol}',
+      headline: good
+          ? '${stock.config.name} reports stronger business outlook'
+          : '${stock.config.name} faces unexpected business pressure',
+      body: good ? 'Investors reassess the company growth outlook.'
+          : 'Investors reassess risk, profitability and future growth.',
+      category: 'Company News', impact: impact, createdAtTick: tickNumber,
+      symbol: stock.config.symbol, sector: stock.config.sector,
+    ));
+    stock.fairValue = math.max(.01, stock.fairValue * (1 + impact * .12)).toDouble();
+    stock.momentum += impact * .1;
+  }
+
+  void publishNews(NewsEvent event) {
+    news.insert(0, event);
+    if (news.length > 100) news.removeLast();
+  }
+
+  void scheduleEvent(CalendarEvent event) {
+    if (event.dueTick <= tickNumber) {
+      throw ArgumentError('Event must be scheduled in the future.');
+    }
+    calendar.add(event);
+    calendar.sort((a, b) => a.dueTick.compareTo(b.dueTick));
+  }
+
+  void _processCalendar() {
+    final due = calendar.where((e) => e.dueTick <= tickNumber).toList();
+    calendar.removeWhere((e) => e.dueTick <= tickNumber);
+    for (final e in due) {
+      publishNews(NewsEvent(
+        id: 'event-${e.id}', headline: e.title, body: e.description,
+        category: e.kind, impact: 0, createdAtTick: tickNumber,
+        symbol: e.symbol,
+      ));
     }
   }
 
-  void _record(_CompanyState state) {
-    state.history.add(PricePoint(tickNumber, state.price));
-    if (state.history.length > historyLimit) {
-      state.history.removeRange(0, state.history.length - historyLimit);
-    }
-  }
-
-  /// Adds a newly listed company to this existing simulation world.
   void addCompany(CompanyConfig config) {
     config.validate();
-    if (_companies.containsKey(config.symbol)) {
-      throw ArgumentError('A company with ${config.symbol} already exists.');
+    if (_stocks.containsKey(config.symbol)) {
+      throw ArgumentError('Duplicate symbol: ${config.symbol}');
     }
-    final state = _CompanyState.create(config);
-    state.history
+    final s = _Stock(config);
+    s.history
       ..clear()
-      ..add(PricePoint(tickNumber, state.price));
-    _companies[config.symbol] = state;
-    _sectorMomentum.putIfAbsent(config.sector, () => 0.0);
+      ..add(PricePoint(tickNumber, s.price));
+    _stocks[config.symbol] = s;
   }
 
-  /// JSON snapshot for local persistence. Restore with [loadState].
   String saveState() => jsonEncode({
-        'version': 1,
-        'tickNumber': tickNumber,
-        'regime': regime.name,
-        'regimeTicksRemaining': _regimeTicksRemaining,
-        'interestRate': interestRate,
-        'inflation': inflation,
-        'marketMomentum': _marketMomentum,
-        'sectorMomentum': _sectorMomentum,
-        'random': _random.toJson(),
-        'historyLimit': historyLimit,
-        'fundamentalUpdateEvery': fundamentalUpdateEvery,
-        'crashChancePerTick': crashChancePerTick,
-        'companies': _companies.map((key, value) => MapEntry(key, value.toJson())),
-      });
+    'version': 2, 'tickNumber': tickNumber, 'regime': regime.name,
+    'regimeRemaining': _regimeRemaining, 'interestRate': interestRate,
+    'inflation': inflation, 'rngState': _rng.state,
+    'historyLimit': historyLimit, 'crashChancePerTick': crashChancePerTick,
+    'stocks': _stocks.map((k, v) => MapEntry(k, v.toJson())),
+    'news': news.map((e) => e.toJson()).toList(),
+    'calendar': calendar.map((e) => e.toJson()).toList(),
+  });
 
-  factory MarketSimulation.loadState(String json) {
-    final decoded = jsonDecode(json) as Map<String, dynamic>;
-    if (decoded['version'] != 1) {
-      throw FormatException('Unsupported simulation save version.');
-    }
-    final rawCompanies = decoded['companies'] as Map<String, dynamic>;
-    final companies = rawCompanies.map(
-      (key, value) => MapEntry(
-        key,
-        _CompanyState.fromJson(value as Map<String, dynamic>),
-      ),
-    );
-    final sectors = (decoded['sectorMomentum'] as Map<String, dynamic>).map(
-      (key, value) => MapEntry(key, (value as num).toDouble()),
-    );
-
+  factory MarketSimulation.loadState(String value) {
+    final j = jsonDecode(value) as Map<String, dynamic>;
+    if (j['version'] != 2) throw FormatException('Unsupported market save.');
+    final stocks = (j['stocks'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(k, _Stock.fromJson(v)));
+    final rng = _Rng(1)..state = j['rngState'] as int;
     return MarketSimulation._restore(
-      companies: companies,
-      random: _RandomStream.fromJson(decoded['random'] as Map<String, dynamic>),
-      historyLimit: decoded['historyLimit'] as int,
-      fundamentalUpdateEvery: decoded['fundamentalUpdateEvery'] as int,
-      crashChancePerTick: (decoded['crashChancePerTick'] as num).toDouble(),
-      tickNumber: decoded['tickNumber'] as int,
-      regime: MarketRegime.values.firstWhere(
-        (value) => value.name == decoded['regime'],
-      ),
-      regimeTicksRemaining: decoded['regimeTicksRemaining'] as int,
-      interestRate: (decoded['interestRate'] as num).toDouble(),
-      inflation: (decoded['inflation'] as num).toDouble(),
-      marketMomentum: (decoded['marketMomentum'] as num).toDouble(),
-      sectorMomentum: sectors,
+      _stocks: stocks, _rng: rng, tickNumber: j['tickNumber'],
+      regime: MarketRegime.values.byName(j['regime']),
+      _regimeRemaining: j['regimeRemaining'],
+      interestRate: (j['interestRate'] as num).toDouble(),
+      inflation: (j['inflation'] as num).toDouble(),
+      news: (j['news'] as List).map((e) => NewsEvent.fromJson(e)).toList(),
+      calendar: (j['calendar'] as List)
+          .map((e) => CalendarEvent.fromJson(e)).toList(),
+      historyLimit: j['historyLimit'],
+      crashChancePerTick: (j['crashChancePerTick'] as num).toDouble(),
     );
   }
 
-  static double _clamp(num value, double min, double max) =>
-      value.clamp(min, max).toDouble();
+  static double _clamp(num v, double min, double max) =>
+      v.clamp(min, max).toDouble();
 }
